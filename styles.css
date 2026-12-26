@@ -42,6 +42,9 @@
   --muted: #a99cdc;
   --accent: #8f7dff;
   --rose: #ff4767;
+  --glitch-gradient: linear-gradient(100deg, #f7f3ff 0%, #b2eaff 20%, #9ca8ff 40%, #dcb6ff 58%, #ffb4e8 76%, #b9ffe0 92%, #f7f3ff 100%);
+  --echo-gradient: linear-gradient(100deg, #5ff5ff 0%, #617eff 25%, #c675ff 45%, #ff64dd 65%, #7fffc9 84%, #5ff5ff 100%);
+  --question-gradient: linear-gradient(100deg, #d8f6ff 0%, #c6cdff 35%, #e8bcff 60%, #ffc2ef 80%, #ccffe4 100%);
   --serif: "Cormorant Garamond", "Times New Roman", serif;
   --pixel: "Pixelify Sans", "Courier New", monospace;
   --ease: cubic-bezier(.22, .72, .24, 1);
@@ -88,13 +91,6 @@ button { color: inherit; }
 :focus-visible {
   outline: 1px dashed rgba(225, 215, 255, .55);
   outline-offset: 6px;
-}
-
-.svg-sprite {
-  position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
 }
 
 .sr-only {
@@ -184,6 +180,57 @@ button { color: inherit; }
     linear-gradient(180deg, rgba(0, 0, 4, .20) 0%, rgba(0, 0, 4, 0) 20%, rgba(0, 0, 4, 0) 78%, rgba(0, 0, 4, .35) 100%);
 }
 
+/* --- Призраки на фоне и след за курсором --------------------------------- */
+
+.ghosts {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ghost {
+  position: absolute;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.ghost--plush {
+  top: 26vh;
+  left: -6vw;
+  width: clamp(200px, 24vw, 350px);
+  aspect-ratio: 546 / 700;
+  background-image: linear-gradient(150deg, #8af3ff 0%, #8d9cff 42%, #db9bff 70%, #ff9fe6 100%);
+  -webkit-mask: url("assets/ego-mask.webp") center / contain no-repeat;
+  mask: url("assets/ego-mask.webp") center / contain no-repeat;
+  opacity: .08;
+  animation: ghostDriftA 28s ease-in-out infinite;
+}
+
+.ghost--glitch {
+  top: 16vh;
+  right: -3vw;
+  width: clamp(150px, 17vw, 250px);
+  aspect-ratio: 423 / 428;
+  background-image: url("assets/ego-glitch.webp");
+  mix-blend-mode: screen;
+  opacity: .10;
+  animation: ghostDriftB 34s ease-in-out infinite;
+}
+
+.trail {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 /* --- Сцена ---------------------------------------------------------------- */
 
 .stage {
@@ -214,7 +261,20 @@ button { color: inherit; }
   text-align: center;
 }
 
+.title-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  width: 100%;
+  max-width: 100%;
+  position: relative;
+}
+
+.title-stage > * { grid-area: 1 / 1; }
+
 .title {
+  position: relative;
+  z-index: 5;
   margin: 0;
   font-family: var(--serif);
   font-weight: 600;
@@ -237,6 +297,45 @@ button { color: inherit; }
   color: var(--lavender);
 }
 
+/* Задние повторы заголовка: длинный затухающий шлейф. */
+.title--echo {
+  z-index: 1;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  mix-blend-mode: screen;
+  will-change: transform;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: normal;
+  animation-fill-mode: both;
+}
+
+.title--echo-1 {
+  z-index: 4;
+  opacity: .34;
+  filter: blur(.5px);
+  animation: echoA 14s ease-in-out infinite;
+}
+.title--echo-2 {
+  z-index: 3;
+  opacity: .23;
+  filter: blur(1.6px);
+  animation: echoB 18s ease-in-out infinite;
+}
+.title--echo-3 {
+  z-index: 2;
+  opacity: .14;
+  filter: blur(3px);
+  animation: echoC 22s ease-in-out infinite;
+}
+.title--echo-4 {
+  z-index: 1;
+  opacity: .07;
+  filter: blur(5.5px);
+  animation: echoD 27s ease-in-out infinite;
+}
+
 .question {
   max-width: min(92vw, 600px);
   margin: clamp(14px, 2.4vh, 22px) 0 0;
@@ -251,6 +350,51 @@ button { color: inherit; }
     0 1px 3px rgba(0, 0, 0, .96),
     0 0 22px rgba(0, 0, 0, .78);
   text-wrap: balance;
+}
+
+/* Градиентный текст. Если background-clip:text недоступен, остаётся
+   спокойный светлый заголовок из правил выше. */
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .title {
+    background-image: var(--glitch-gradient);
+    background-size: 170% 100%;
+    background-position: 50% 0;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+    text-shadow: none;
+  }
+
+  .title:not(.title--echo) {
+    filter:
+      drop-shadow(0 0 30px rgba(122, 104, 255, .28))
+      drop-shadow(0 2px 12px rgba(0, 0, 0, .68));
+  }
+
+  .title__line--italic { color: transparent; }
+
+  .title.title--echo {
+    background-image: var(--echo-gradient);
+    background-size: 200% 100%;
+  }
+
+  .title--echo-1 { background-position: 18% 0; }
+  .title--echo-2 { background-position: 78% 0; }
+  .title--echo-3 { background-position: 40% 0; }
+  .title--echo-4 { background-position: 64% 0; }
+
+  .question {
+    background-image: var(--question-gradient);
+    background-size: 160% 100%;
+    background-position: 50% 0;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+    text-shadow: none;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .95));
+  }
 }
 
 /* --- Послание ------------------------------------------------------------- */
@@ -387,53 +531,60 @@ button { color: inherit; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
-  margin-top: 10px;
+  width: 64px;
+  height: 64px;
+  margin-top: 2px;
   padding: 0;
   border: 0;
   background: none;
-  color: var(--rose);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: opacity .3s var(--ease), transform .2s var(--ease);
+  transition: opacity .3s var(--ease);
 }
 
 .send::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 2px;
   z-index: -1;
-  background: radial-gradient(circle, rgba(255, 71, 103, .28) 0%, rgba(255, 71, 103, .08) 38%, rgba(255, 71, 103, 0) 70%);
+  background:
+    radial-gradient(circle, rgba(255, 166, 112, .26) 0%, rgba(255, 126, 196, .12) 40%, rgba(255, 126, 196, 0) 70%),
+    radial-gradient(circle, rgba(112, 101, 255, .18) 0%, rgba(112, 101, 255, 0) 68%);
   filter: blur(8px);
-  opacity: .55;
+  opacity: .65;
   pointer-events: none;
   transition: opacity .35s var(--ease);
 }
 
 .send:hover::before,
 .send:focus-visible::before { opacity: 1; }
-.send:hover { transform: translateY(-1px); }
-.send:active { transform: translateY(1px); }
-.send:disabled { cursor: progress; opacity: .55; }
+.send:active .send__mascot { transform: translateY(2px) scale(.97); }
+.send:disabled { cursor: progress; opacity: .72; }
 
-.send__heart {
-  width: 22px;
-  height: auto;
-  fill: currentColor;
-  color: var(--rose);
-  filter: drop-shadow(0 0 8px rgba(255, 71, 103, .65));
-  transition: filter .3s var(--ease);
+.send__mascot {
+  display: block;
+  width: auto;
+  height: 54px;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  filter:
+    drop-shadow(0 10px 18px rgba(0, 0, 0, .5))
+    drop-shadow(0 0 16px rgba(255, 165, 115, .28));
+  transition: transform .35s var(--ease), filter .35s var(--ease);
 }
 
-.send:hover .send__heart,
-.send:focus-visible .send__heart {
-  filter: drop-shadow(0 0 12px rgba(255, 71, 103, .95));
-  animation: heartbeat .95s ease-in-out infinite;
+.send:hover .send__mascot,
+.send:focus-visible .send__mascot {
+  transform: translateY(-3px) scale(1.04) rotate(-2deg);
+  filter:
+    drop-shadow(0 12px 20px rgba(0, 0, 0, .5))
+    drop-shadow(0 0 22px rgba(255, 165, 115, .45));
 }
 
-.send.is-sent .send__heart { animation: heartbeat .95s ease-in-out 2; }
-.send:disabled .send__heart { animation: heartbeat .85s ease-in-out infinite; }
+.send.is-sent .send__mascot { animation: sendJoy .6s var(--ease) 2; }
+.send:disabled .send__mascot { animation: sendNod .65s ease-in-out infinite; }
 
 .status {
   min-height: 1.45em;
@@ -534,11 +685,47 @@ button { color: inherit; }
 
 /* --- Анимации ------------------------------------------------------------- */
 
-@keyframes heartbeat {
-  0%, 34%, 100% { transform: scale(1); }
-  10% { transform: scale(1.18); }
-  20% { transform: scale(1.02); }
-  26% { transform: scale(1.11); }
+@keyframes echoA {
+  0%, 100% { transform: translate3d(-22px, 8px, 0) rotate(-.35deg); }
+  33% { transform: translate3d(22px, -12px, 0) rotate(.25deg); }
+  66% { transform: translate3d(8px, 18px, 0) rotate(-.1deg); }
+}
+
+@keyframes echoB {
+  0%, 100% { transform: translate3d(18px, -14px, 0) rotate(.3deg); }
+  35% { transform: translate3d(-30px, 8px, 0) rotate(-.25deg); }
+  70% { transform: translate3d(-10px, 22px, 0) rotate(-.1deg); }
+}
+
+@keyframes echoC {
+  0%, 100% { transform: translate3d(-10px, -18px, 0) scale(1); }
+  50% { transform: translate3d(26px, 16px, 0) scale(1.02); }
+}
+
+@keyframes echoD {
+  0%, 100% { transform: translate3d(12px, 16px, 0) scale(1.025); }
+  50% { transform: translate3d(-20px, -12px, 0) scale(1.012); }
+}
+
+@keyframes ghostDriftA {
+  0%, 100% { transform: translate3d(-1.5vw, 2vh, 0) rotate(-3deg); }
+  50% { transform: translate3d(2.5vw, -2vh, 0) rotate(2deg); }
+}
+
+@keyframes ghostDriftB {
+  0%, 100% { transform: translate3d(1.5vw, -1.5vh, 0) rotate(2deg) scale(1); }
+  50% { transform: translate3d(-2vw, 2.5vh, 0) rotate(-2deg) scale(1.04); }
+}
+
+@keyframes sendNod {
+  0%, 100% { transform: translateY(0) rotate(-2deg) scale(1); }
+  50% { transform: translateY(-3px) rotate(2deg) scale(1.03); }
+}
+
+@keyframes sendJoy {
+  0%, 100% { transform: translateY(0) scale(1) rotate(0); }
+  40% { transform: translateY(-10px) scale(1.07) rotate(-4deg); }
+  70% { transform: translateY(0) scale(.97); }
 }
 
 @keyframes eq {
@@ -575,7 +762,31 @@ button { color: inherit; }
 
   .message__ghost { font-size: clamp(15px, 4.2vw, 18px); }
 
-  .send { margin-top: 6px; }
+  .title--echo-2,
+  .title--echo-3,
+  .title--echo-4 { display: none; }
+
+  .ghost--plush {
+    top: 5vh;
+    left: -30vw;
+    width: 58vw;
+    opacity: .055;
+  }
+
+  .ghost--glitch {
+    top: auto;
+    right: -24vw;
+    bottom: 3vh;
+    width: 44vw;
+    opacity: .065;
+  }
+
+  .send {
+    width: 58px;
+    height: 58px;
+    margin-top: 2px;
+  }
+  .send__mascot { height: 48px; }
   .status { margin-top: 4px; }
 
   .sound {
@@ -587,6 +798,8 @@ button { color: inherit; }
 @media (max-width: 380px) {
   .stage { padding-right: 14px; padding-left: 14px; }
   .title { letter-spacing: 0; }
+  .send { width: 56px; height: 56px; }
+  .send__mascot { height: 46px; }
 }
 
 @media (max-height: 620px) and (min-width: 701px) {
@@ -608,8 +821,11 @@ button { color: inherit; }
 
   .sound__bars i { animation: none; transform: scaleY(.55); }
 
-  .send:hover .send__heart,
-  .send:focus-visible .send__heart,
-  .send.is-sent .send__heart,
-  .send:disabled .send__heart { animation: none !important; }
+  .title--echo,
+  .ghost,
+  .send__mascot { animation: none !important; }
+
+  .trail { display: none !important; }
+
+  .send__mascot { transition: none; }
 }

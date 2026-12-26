@@ -68,6 +68,263 @@
     }
 
     document.addEventListener('visibilitychange', onVisibilityChange);
+
+    setupTitleEchoes();
+    setupTrail();
+  }
+
+  /* --- Эхо заголовка и градиентный след за курсором ----------------------- */
+
+  function setupTitleEchoes() {
+    const title = document.getElementById('title');
+    const holder = title ? title.closest('.title-stage') : null;
+    if (!title || !holder) return;
+
+    for (let layer = 4; layer >= 1; layer--) {
+      const echo = document.createElement('div');
+      echo.className = 'title title--echo title--echo-' + layer;
+      echo.setAttribute('aria-hidden', 'true');
+      echo.innerHTML = title.innerHTML;
+      holder.insertBefore(echo, title);
+    }
+  }
+
+  function setupTrail() {
+    const canvas = document.getElementById('trail');
+    if (!canvas) return;
+
+    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+    if (!finePointer.matches) {
+      canvas.hidden = true;
+      return;
+    }
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      canvas.hidden = true;
+      return;
+    }
+
+    const palette = [
+      [96, 245, 255],
+      [98, 126, 255],
+      [199, 117, 255],
+      [255, 100, 221],
+      [124, 255, 200]
+    ];
+    const MAX_TRAIL = 50;
+    const TRAIL_MS = 1000;
+    const MAX_PARTICLES = 160;
+    const points = [];
+    const particles = [];
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let raf = 0;
+    let lastFrame = 0;
+    let lastSpawn = 0;
+    let lastX = null;
+    let lastY = null;
+
+    const sprites = palette.map(([r, g, b]) => {
+      const sprite = document.createElement('canvas');
+      sprite.width = sprite.height = 64;
+      const spriteCtx = sprite.getContext('2d');
+      if (!spriteCtx) return sprite;
+      const gradient = spriteCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, .95)`);
+      gradient.addColorStop(.32, `rgba(${r}, ${g}, ${b}, .62)`);
+      gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+      spriteCtx.fillStyle = gradient;
+      spriteCtx.fillRect(0, 0, 64, 64);
+      return sprite;
+    });
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      const pixelWidth = Math.max(1, Math.round(width * dpr));
+      const pixelHeight = Math.max(1, Math.round(height * dpr));
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+    }
+
+    function colorAt(t) {
+      const scaled = (((t % 1) + 1) % 1) * palette.length;
+      const index = Math.floor(scaled);
+      const next = (index + 1) % palette.length;
+      const fraction = scaled - index;
+      const a = palette[index];
+      const b = palette[next];
+      return `rgb(${Math.round(a[0] + (b[0] - a[0]) * fraction)}, ${Math.round(a[1] + (b[1] - a[1]) * fraction)}, ${Math.round(a[2] + (b[2] - a[2]) * fraction)})`;
+    }
+
+    function clearTrail() {
+      points.length = 0;
+      particles.length = 0;
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      ctx.clearRect(0, 0, width, height);
+    }
+
+    function frame(now) {
+      const dt = Math.min(34, lastFrame ? now - lastFrame : 16);
+      lastFrame = now;
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.globalCompositeOperation = 'lighter';
+
+      while (points.length && now - points[0].t > TRAIL_MS) points.shift();
+
+      if (points.length > 1) {
+        const length = points.length;
+        const drift = now * 0.00011;
+        for (let i = 1; i < length; i++) {
+          const prev = points[i - 1];
+          const cur = points[i];
+          const life = Math.max(0, 1 - (now - cur.t) / TRAIL_MS);
+          if (life <= 0) continue;
+
+          ctx.strokeStyle = colorAt(drift + (i / MAX_TRAIL) * 0.7);
+          ctx.beginPath();
+          ctx.moveTo(prev.x, prev.y);
+          ctx.lineTo(cur.x, cur.y);
+
+          // Широкое мягкое свечение и яркая сердцевина.
+          ctx.globalAlpha = life * life * 0.25;
+          ctx.lineWidth = 1.4 + life * 7;
+          ctx.stroke();
+
+          ctx.globalAlpha = life * life * 0.70;
+          ctx.lineWidth = 0.6 + life * 2.4;
+          ctx.stroke();
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const particle = particles[i];
+        particle.age += dt;
+        if (particle.age >= particle.life) {
+          particles.splice(i, 1);
+          continue;
+        }
+
+        if (particle.swirl) {
+          const angle = particle.swirl * dt;
+          const cos = Math.cos(angle);
+          const sin = Math.sin(angle);
+          const vx = particle.vx * cos - particle.vy * sin;
+          const vy = particle.vx * sin + particle.vy * cos;
+          particle.vx = vx;
+          particle.vy = vy;
+        }
+
+        particle.x += particle.vx * dt;
+        particle.y += particle.vy * dt;
+
+        const life = 1 - particle.age / particle.life;
+        const size = particle.size * (0.65 + life * 0.7);
+        ctx.globalAlpha = Math.pow(life, 1.6) * particle.alpha;
+        ctx.drawImage(sprites[particle.color], particle.x - size * 0.5, particle.y - size * 0.5, size, size);
+      }
+
+      // Небольшое цветное свечение под самим курсором.
+      const head = points[points.length - 1];
+      if (head && now - head.t < 150) {
+        const life = Math.max(0, 1 - (now - head.t) / 150);
+        const size = 34 + life * 18;
+        ctx.globalAlpha = life * 0.85;
+        ctx.drawImage(sprites[0], head.x - size * 0.5, head.y - size * 0.5, size, size);
+      }
+
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+
+      if (points.length > 1 || particles.length) {
+        raf = requestAnimationFrame(frame);
+      } else {
+        raf = 0;
+        lastFrame = 0;
+        ctx.clearRect(0, 0, width, height);
+      }
+    }
+
+    function wake() {
+      if (!raf) {
+        lastFrame = 0;
+        raf = requestAnimationFrame(frame);
+      }
+    }
+
+    function onPointerMove(event) {
+      if (!entered || reduceMotion.matches) return;
+      if (event.pointerType === 'touch') return;
+
+      const x = event.clientX;
+      const y = event.clientY;
+      const now = performance.now();
+
+      if (lastX === null) {
+        lastX = x;
+        lastY = y;
+        points.push({ x, y, t: now });
+        wake();
+        return;
+      }
+
+      const moved = Math.hypot(x - lastX, y - lastY);
+      if (moved < 0.6) return;
+      lastX = x;
+      lastY = y;
+
+      points.push({ x, y, t: now });
+      while (points.length > MAX_TRAIL) points.shift();
+
+      if (now - lastSpawn > 24) {
+        lastSpawn = now;
+        const count = moved > 9 ? 3 : 2;
+        for (let i = 0; i < count; i++) {
+          if (particles.length >= MAX_PARTICLES) break;
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 0.025 + Math.random() * 0.15;
+          particles.push({
+            x: x + (Math.random() - 0.5) * 10,
+            y: y + (Math.random() - 0.5) * 10,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            age: 0,
+            life: 650 + Math.random() * 950,
+            size: 5 + Math.random() * 11,
+            color: Math.floor(Math.random() * palette.length),
+            swirl: (Math.random() - 0.5) * 0.003,
+            alpha: 0.45 + Math.random() * 0.35
+          });
+        }
+      }
+
+      wake();
+    }
+
+    resize();
+    window.addEventListener('resize', resize, { passive: true });
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) clearTrail();
+    });
+
+    if (typeof reduceMotion.addEventListener === 'function') {
+      reduceMotion.addEventListener('change', (event) => {
+        if (event.matches) clearTrail();
+      });
+    }
   }
 
   function enter() {

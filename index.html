@@ -18,13 +18,14 @@
   <meta property="og:image" content="https://alfor564.github.io/deltarune-depths/assets/og.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Тёмная вода и заголовок «Поведайте свою великую мысль»">
+  <meta property="og:image:alt" content="Тёмная вода, градиентный заголовок с эхо и плюшевый Эго">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Глубины">
   <meta name="twitter:description" content="Поведайте свою великую мысль. Какой же видос сделал Гусь?">
   <meta name="twitter:image" content="https://alfor564.github.io/deltarune-depths/assets/og.jpg">
 
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/ego-button.webp" as="image" type="image/webp">
   <link rel="preload" href="assets/fonts/cormorant-600-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/cormorant-600-italic-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/pixelify-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
@@ -41,23 +42,6 @@
 </head>
 <body class="is-locked">
 
-  <svg class="svg-sprite" width="0" height="0" aria-hidden="true" focusable="false">
-    <symbol id="pixel-heart" viewBox="0 0 11 10">
-      <g fill="currentColor">
-        <rect x="2" y="0" width="2" height="1"/>
-        <rect x="7" y="0" width="2" height="1"/>
-        <rect x="1" y="1" width="3" height="1"/>
-        <rect x="7" y="1" width="3" height="1"/>
-        <rect x="0" y="2" width="11" height="3"/>
-        <rect x="1" y="5" width="9" height="1"/>
-        <rect x="2" y="6" width="7" height="1"/>
-        <rect x="3" y="7" width="5" height="1"/>
-        <rect x="4" y="8" width="3" height="1"/>
-        <rect x="5" y="9" width="1" height="1"/>
-      </g>
-    </symbol>
-  </svg>
-
   <!-- Пустой чёрный экран. Любой клик или Enter запускает сцену. -->
   <button class="gate" id="gate" type="button" aria-label="Открыть сайт и включить музыку"></button>
 
@@ -69,12 +53,23 @@
   </video>
   <div class="veil" aria-hidden="true"></div>
 
+  <!-- Полупрозрачные силуэты на фоне: плюшевый Эго и его глитч-отражение. -->
+  <div class="ghosts" aria-hidden="true">
+    <div class="ghost ghost--plush"></div>
+    <div class="ghost ghost--glitch"></div>
+  </div>
+
+  <!-- След за курсором. -->
+  <canvas class="trail" id="trail" aria-hidden="true"></canvas>
+
   <div class="stage" id="stage">
     <main class="ritual" aria-labelledby="title">
-      <h1 class="title" id="title">
-        <span class="title__line">Поведайте свою</span>
-        <span class="title__line title__line--italic">великую мысль</span>
-      </h1>
+      <div class="title-stage">
+        <h1 class="title" id="title">
+          <span class="title__line">Поведайте свою</span>
+          <span class="title__line title__line--italic">великую мысль</span>
+        </h1>
+      </div>
       <p class="question">Какой же видос сделал Гусь?</p>
 
       <form class="message" id="messageForm" action="https://formsubmit.co/p45max120w5@gmail.com" method="POST" aria-label="Послание" novalidate>
@@ -90,7 +85,7 @@
         <input type="hidden" name="_captcha" value="false">
 
         <button class="send" id="sendButton" type="submit" aria-label="Отправить послание" title="Отправить">
-          <svg class="send__heart" viewBox="0 0 11 10" shape-rendering="crispEdges" aria-hidden="true"><use href="#pixel-heart"></use></svg>
+          <img class="send__mascot" src="assets/ego-button.webp" alt="" width="234" height="300" draggable="false" decoding="async">
         </button>
 
         <p class="status" id="status" role="status" aria-live="polite"></p>
