@@ -1050,6 +1050,9 @@ body.is-locked .grain { animation-play-state: paused; }
     margin-top: 24px;
   }
 
+  /* 16px не даёт iOS Safari приближать страницу при фокусе на поле. */
+  .message textarea { font-size: 16px; }
+
   .message__actions { margin-top: 10px; }
   .message__ghost { font-size: clamp(15px, 4.2vw, 18px); }
 
