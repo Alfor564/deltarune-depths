@@ -9,7 +9,8 @@
   // Важно: @ в адресе не кодируем — FormSubmit ждёт именно такой путь.
   var AJAX_ENDPOINT = 'https://formsubmit.co/ajax/' + RECIPIENT;
   var TARGET_VOLUME = 0.45;
-  var SEND_TIMEOUT_MS = 28000;
+  var SEND_TIMEOUT_MS = 75000;
+  var SLOW_SEND_MS = 11000;
   var SUCCESS_HOLD_MS = 3400;
 
   var gate = document.getElementById('gate');
@@ -29,6 +30,7 @@
   var soundOn = false;
   var sendLock = false;
   var successTimer = 0;
+  var slowTimer = 0;
   var outputFrame = 0;
 
   var audioCtx = null;
@@ -312,9 +314,14 @@
   }
 
   function sendMessage(message) {
-    var data = new FormData(form);
+    // URL-encoded тело — как у обычной HTML-формы: без CORS-preflight и
+    // в том же формате, который FormSubmit рекомендует для AJAX.
+    var data = new URLSearchParams();
     data.set('message', message);
-    if (honeypot) data.set('_honey', '');
+    data.set('_subject', 'Послание из Глубин');
+    data.set('_template', 'table');
+    data.set('_captcha', 'false');
+    data.set('_honey', '');
 
     var controller = new AbortController();
     var timeoutId = window.setTimeout(function () {
@@ -323,9 +330,13 @@
 
     return fetch(AJAX_ENDPOINT, {
       method: 'POST',
-      body: data,
-      headers: { 'Accept': 'application/json' },
-      signal: controller.signal
+      body: data.toString(),
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'
+      },
+      signal: controller.signal,
+      keepalive: true
     }).then(function (response) {
       return response.text().then(function (text) {
         var payload = null;
@@ -345,7 +356,11 @@
                        payload.success === 'success';
 
         if (!accepted) {
-          throw new Error(payload.message || 'FormSubmit отклонил послание');
+          var rejection = new Error(payload.message || 'FormSubmit отклонил послание');
+          if (/activation|activate|актив/i.test(rejection.message)) {
+            rejection.code = 'activation';
+          }
+          throw rejection;
         }
 
         return payload;
@@ -359,6 +374,8 @@
     sendLock = true;
     clearTimeout(successTimer);
     successTimer = 0;
+    clearTimeout(slowTimer);
+    slowTimer = 0;
 
     form.classList.remove('is-sent');
     sendButton.classList.remove('is-sent');
@@ -367,10 +384,20 @@
 
     sendLabel.textContent = 'Отправляю…';
     setStatus('sending', 'Послание ищет дорогу…');
+
+    // FormSubmit иногда отвечает долго. Пусть ожидание говорит само за себя.
+    slowTimer = window.setTimeout(function () {
+      if (!sendLock) return;
+      if (status && status.dataset.state === 'sending') {
+        setStatus('sending', 'Глубина думает дольше обычного…');
+      }
+    }, SLOW_SEND_MS);
   }
 
   function finishSendSuccess(message) {
     sendLock = false;
+    clearTimeout(slowTimer);
+    slowTimer = 0;
     sendButton.disabled = false;
     sendButton.removeAttribute('aria-busy');
     sendButton.classList.add('is-sent');
@@ -393,6 +420,8 @@
 
   function finishSendFailure(message, error) {
     sendLock = false;
+    clearTimeout(slowTimer);
+    slowTimer = 0;
     sendButton.disabled = false;
     sendButton.removeAttribute('aria-busy');
     sendButton.classList.remove('is-sent');
@@ -403,7 +432,24 @@
       '?subject=' + encodeURIComponent('Послание из Глубин') +
       '&body=' + encodeURIComponent(message);
 
-    setStatusWithLink('error', 'Не удалось доставить послание.', 'Отправить письмом', mailto);
+    if (error && error.code === 'activation') {
+      setStatusWithLink(
+        'error',
+        'Форма ещё не подтверждена. Владельцу отправлено письмо для активации.',
+        'Написать письмом',
+        mailto
+      );
+    } else if (error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
+      setStatusWithLink(
+        'error',
+        'Глубина долго не отвечает. Попробуйте ещё раз или отправьте письмом.',
+        'Отправить письмом',
+        mailto
+      );
+    } else {
+      setStatusWithLink('error', 'Не удалось доставить послание.', 'Отправить письмом', mailto);
+    }
+
     console.warn('[Глубины] Послание не отправлено:', error);
   }
 
