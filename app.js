@@ -1,42 +1,46 @@
 /* ==========================================================================
-   Глубины — сценарий: привратник, музыка, послание.
+   Глубины — вход, бесшовная музыка и послание
    ========================================================================== */
 
-(function () {
+(() => {
   'use strict';
 
-  var RECIPIENT = 'p45max120w5@gmail.com';
-  // Важно: @ в адресе не кодируем — FormSubmit ждёт именно такой путь.
-  var AJAX_ENDPOINT = 'https://formsubmit.co/ajax/' + RECIPIENT;
-  var TARGET_VOLUME = 0.45;
-  var SEND_TIMEOUT_MS = 75000;
-  var SLOW_SEND_MS = 11000;
-  var SUCCESS_HOLD_MS = 3400;
+  const RECIPIENT = 'p45max120w5@gmail.com';
+  // @ в адресе не кодируем — FormSubmit ждёт именно такой путь.
+  const AJAX_ENDPOINT = 'https://formsubmit.co/ajax/' + RECIPIENT;
+  const AUDIO_SRC = 'assets/another-him.mp3';
 
-  var gate = document.getElementById('gate');
-  var stage = document.getElementById('stage');
-  var form = document.getElementById('messageForm');
-  var textarea = document.getElementById('message');
-  var honeypot = form ? form.querySelector('input[name="_honey"]') : null;
-  var sendButton = document.getElementById('sendButton');
-  var sendLabel = sendButton ? sendButton.querySelector('.send__label') : null;
-  var status = document.getElementById('status');
-  var soundButton = document.getElementById('soundButton');
-  var audio = document.getElementById('music');
+  const TARGET_VOLUME = 0.45;
+  const LOOP_XFADE_SECONDS = 0.35;
+  const SEND_TIMEOUT_MS = 75000;
+  const SLOW_SEND_MS = 11000;
+  const SUCCESS_HOLD_MS = 3400;
 
-  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const gate = document.getElementById('gate');
+  const stage = document.getElementById('stage');
+  const abyss = document.getElementById('abyss');
+  const form = document.getElementById('messageForm');
+  const textarea = document.getElementById('message');
+  const honeypot = form ? form.querySelector('input[name="_honey"]') : null;
+  const sendButton = document.getElementById('sendButton');
+  const status = document.getElementById('status');
+  const soundButton = document.getElementById('soundButton');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  var entered = false;
-  var soundOn = false;
-  var sendLock = false;
-  var successTimer = 0;
-  var slowTimer = 0;
-  var outputFrame = 0;
+  let entered = false;
+  let sendLock = false;
+  let successTimer = 0;
+  let slowTimer = 0;
 
-  var audioCtx = null;
-  var gainNode = null;
-  var sourceNode = null;
-  var audioGraphTried = false;
+  let soundOn = false;
+  let audioCtx = null;
+  let gainNode = null;
+  let sourceNode = null;
+  let audioBuffer = null;
+  let loopStartSeconds = 0;
+  let audioDataPromise = null;
+  let musicLoading = null;
+  let outputFrame = 0;
 
   init();
 
@@ -45,39 +49,25 @@
   function init() {
     if (!gate || !stage) return;
 
-    // Сцена закрыта, пока горит чёрный экран. Без JS эти атрибуты не ставятся —
-    // тогда срабатывает <noscript>-версия, и форма остаётся рабочей.
     stage.inert = true;
     stage.setAttribute('aria-hidden', 'true');
     document.body.classList.add('is-locked');
 
-    if (audio) {
-      audio.loop = true;
-      audio.volume = 1;
-    } else if (soundButton) {
-      soundButton.disabled = true;
-    }
-
-    seedDust();
     reflectSoundState();
-
     gate.addEventListener('click', enter);
+    document.addEventListener('keydown', onFirstKey);
+
     if (soundButton) soundButton.addEventListener('click', toggleSound);
     if (form) form.addEventListener('submit', onSubmit);
     if (textarea) {
-      textarea.addEventListener('keydown', onTextareaKeydown);
       textarea.addEventListener('input', onTextareaInput);
+      textarea.addEventListener('keydown', onTextareaKeydown);
     }
-    if (audio) {
-      audio.addEventListener('error', function () {
-        soundOn = false;
-        reflectSoundState();
-        if (soundButton) {
-          soundButton.disabled = true;
-          soundButton.title = 'Музыка недоступна';
-        }
-      }, { once: true });
+    if (abyss) {
+      abyss.addEventListener('playing', () => abyss.classList.add('is-playing'));
     }
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
   }
 
   function enter() {
@@ -88,152 +78,223 @@
     gate.inert = true;
     gate.classList.add('is-leaving');
     gate.setAttribute('aria-hidden', 'true');
+    document.removeEventListener('keydown', onFirstKey);
 
     document.body.classList.remove('is-locked');
     document.body.classList.add('is-entered');
-
     stage.inert = false;
     stage.removeAttribute('aria-hidden');
 
-    if (window.Abyss && typeof window.Abyss.activate === 'function') {
-      window.Abyss.activate();
-    }
+    startBackground();
 
+    soundOn = true;
+    reflectSoundState();
     startMusic(audioInDuration());
   }
 
-  /* --- Музыка ------------------------------------------------------------- */
+  function onFirstKey(event) {
+    if (event.key !== 'Enter' && event.key !== ' ' && event.code !== 'Space') return;
+    event.preventDefault();
+    enter();
+  }
+
+  function startBackground() {
+    if (!abyss || reduceMotion.matches) return;
+    abyss.muted = true;
+    try {
+      const playing = abyss.play();
+      if (playing && typeof playing.catch === 'function') playing.catch(() => {});
+    } catch (error) {
+      // Остаётся статичный постер — сцена всё равно работает.
+    }
+  }
+
+  function onVisibilityChange() {
+    if (!abyss || !entered || reduceMotion.matches) return;
+    if (document.hidden) {
+      abyss.pause();
+      return;
+    }
+    const playing = abyss.play();
+    if (playing && typeof playing.catch === 'function') playing.catch(() => {});
+  }
+
+  /* --- Бесшовная музыка --------------------------------------------------- */
 
   function audioInDuration() {
-    return reduceMotion.matches ? 800 : 3000;
+    return reduceMotion.matches ? 800 : 2600;
   }
   function audioOutDuration() {
-    return reduceMotion.matches ? 180 : 650;
+    return reduceMotion.matches ? 160 : 500;
   }
   function audioOnDuration() {
-    return reduceMotion.matches ? 250 : 900;
+    return reduceMotion.matches ? 220 : 900;
   }
 
   function ensureAudioGraph() {
-    if (gainNode) return true;
-    if (audioGraphTried || !audio) return false;
-    audioGraphTried = true;
+    if (audioCtx) return true;
 
-    var AudioCtor = window.AudioContext || window.webkitAudioContext;
+    const AudioCtor = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtor) return false;
 
     try {
       audioCtx = new AudioCtor();
-      sourceNode = audioCtx.createMediaElementSource(audio);
       gainNode = audioCtx.createGain();
       gainNode.gain.value = 0;
-      sourceNode.connect(gainNode);
       gainNode.connect(audioCtx.destination);
-      audio.volume = 1;
       return true;
     } catch (error) {
       audioCtx = null;
-      sourceNode = null;
       gainNode = null;
-      audio.volume = 1;
       return false;
     }
   }
 
-  function getOutputLevel() {
-    if (gainNode) return gainNode.gain.value;
-    return audio ? audio.volume : 0;
+  function getAudioData() {
+    if (audioDataPromise) return audioDataPromise;
+
+    audioDataPromise = fetch(AUDIO_SRC).then((response) => {
+      if (!response.ok) throw new Error('Audio HTTP ' + response.status);
+      return response.arrayBuffer();
+    }).catch((error) => {
+      audioDataPromise = null;
+      throw error;
+    });
+
+    return audioDataPromise;
   }
 
-  function setOutputLevel(value) {
-    var level = Math.max(0, Math.min(1, value));
-    if (gainNode) {
-      gainNode.gain.value = level;
-    } else if (audio) {
-      audio.volume = level;
-    }
+  function decodeAudioBuffer(data) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const finish = (buffer) => {
+        if (settled) return;
+        settled = true;
+        resolve(buffer);
+      };
+      const fail = (error) => {
+        if (settled) return;
+        settled = true;
+        reject(error);
+      };
+
+      try {
+        const result = audioCtx.decodeAudioData(data, finish, fail);
+        if (result && typeof result.then === 'function') {
+          result.then(finish, fail);
+        }
+      } catch (error) {
+        fail(error);
+      }
+    });
   }
 
-  function cancelOutputFade() {
-    if (outputFrame) {
-      window.cancelAnimationFrame(outputFrame);
-      outputFrame = 0;
-    }
-  }
+  /*
+   * В начале трека есть короткий подъём громкости. Если просто повторять
+   * буфер, на каждом стыке слышен провал. Кроссфейдим хвост с началом и
+   * начинаем следующий круг с позиции loopStart.
+   */
+  function prepareLoopBuffer(buffer) {
+    const fadeFrames = Math.min(
+      Math.round(LOOP_XFADE_SECONDS * buffer.sampleRate),
+      Math.floor(buffer.length / 4)
+    );
+    if (fadeFrames <= 1) return 0;
 
-  function fadeOutputTo(target, duration, done) {
-    cancelOutputFade();
+    const head = new Float32Array(fadeFrames);
 
-    var clamped = Math.max(0, Math.min(1, target));
-    if (duration <= 0) {
-      setOutputLevel(clamped);
-      if (done) done();
-      return;
-    }
+    for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+      const data = buffer.getChannelData(channel);
+      head.set(data.subarray(0, fadeFrames));
 
-    var from = getOutputLevel();
-    var started = performance.now();
-
-    function tick(now) {
-      var progress = Math.min(1, (now - started) / duration);
-      var eased = progress * progress * (3 - 2 * progress);
-      setOutputLevel(from + (clamped - from) * eased);
-
-      if (progress < 1) {
-        outputFrame = window.requestAnimationFrame(tick);
-      } else {
-        outputFrame = 0;
-        if (done) done();
+      for (let i = 0; i < fadeFrames; i++) {
+        const phase = (i / (fadeFrames - 1)) * Math.PI * 0.5;
+        const tailIndex = buffer.length - fadeFrames + i;
+        data[tailIndex] = data[tailIndex] * Math.cos(phase) + head[i] * Math.sin(phase);
       }
     }
 
-    outputFrame = window.requestAnimationFrame(tick);
+    return fadeFrames / buffer.sampleRate;
+  }
+
+  async function loadMusic() {
+    if (!audioBuffer) {
+      try {
+        const data = await getAudioData();
+        const decoded = await decodeAudioBuffer(data);
+        loopStartSeconds = prepareLoopBuffer(decoded);
+        audioBuffer = decoded;
+      } catch (error) {
+        // decodeAudioData может забрать ArrayBuffer себе — при повторе
+        // загружаем файл заново.
+        audioDataPromise = null;
+        throw error;
+      }
+    }
+
+    if (!audioCtx || !gainNode || sourceNode) return;
+
+    sourceNode = audioCtx.createBufferSource();
+    sourceNode.buffer = audioBuffer;
+    sourceNode.loop = true;
+    sourceNode.loopStart = loopStartSeconds;
+    sourceNode.loopEnd = audioBuffer.duration;
+    sourceNode.connect(gainNode);
+
+    setGain(0);
+    sourceNode.start(0);
   }
 
   function startMusic(fadeMs) {
-    if (!audio) return;
-
-    var hasGraph = ensureAudioGraph();
-    if (hasGraph && audioCtx && audioCtx.state === 'suspended') {
-      audioCtx.resume().catch(function () {});
-    }
-
-    cancelOutputFade();
-    setOutputLevel(0);
-
-    var playPromise;
-    try {
-      playPromise = audio.play();
-    } catch (error) {
-      handleAudioFailure(error);
+    if (!ensureAudioGraph()) {
+      handleAudioFailure(new Error('Web Audio is not supported'));
       return;
     }
 
-    function onPlaying() {
-      soundOn = true;
-      reflectSoundState();
-      fadeOutputTo(TARGET_VOLUME, fadeMs);
+    if (audioCtx.state === 'suspended') {
+      const resumed = audioCtx.resume();
+      if (resumed && typeof resumed.catch === 'function') resumed.catch(() => {});
     }
 
-    if (playPromise && typeof playPromise.then === 'function') {
-      playPromise.then(onPlaying).catch(handleAudioFailure);
-    } else {
-      onPlaying();
+    if (sourceNode) {
+      if (soundOn) fadeOutputTo(TARGET_VOLUME, fadeMs);
+      else setGain(0);
+      return;
     }
+
+    if (musicLoading) return;
+
+    musicLoading = loadMusic().then(() => {
+      if (soundOn) fadeOutputTo(TARGET_VOLUME, fadeMs);
+    }).catch(handleAudioFailure).finally(() => {
+      musicLoading = null;
+    });
   }
 
   function toggleSound() {
-    if (!entered || !audio) return;
+    if (!entered) return;
 
-    if (soundOn && !audio.paused) {
+    if (soundOn) {
       soundOn = false;
       reflectSoundState();
-      fadeOutputTo(0, audioOutDuration(), function () {
-        if (!soundOn) audio.pause();
-      });
-    } else {
-      startMusic(audioOnDuration());
+      // Источник продолжает идти без звука — позиция и стык не теряются.
+      fadeOutputTo(0, audioOutDuration());
+      return;
     }
+
+    if (!ensureAudioGraph()) {
+      handleAudioFailure(new Error('Web Audio is not supported'));
+      return;
+    }
+
+    if (audioCtx.state === 'suspended') {
+      const resumed = audioCtx.resume();
+      if (resumed && typeof resumed.catch === 'function') resumed.catch(() => {});
+    }
+
+    soundOn = true;
+    reflectSoundState();
+    startMusic(audioOnDuration());
   }
 
   function handleAudioFailure(error) {
@@ -246,87 +307,98 @@
     if (!soundButton) return;
     soundButton.classList.toggle('is-muted', !soundOn);
     soundButton.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
-    soundButton.setAttribute(
-      'aria-label',
-      (soundOn ? 'Выключить музыку' : 'Включить музыку') + ' — Another Him, Toby Fox'
-    );
+    soundButton.setAttribute('aria-label', soundOn ? 'Выключить музыку' : 'Включить музыку');
   }
 
-  /* --- Пыль в воде -------------------------------------------------------- */
-
-  function randomBetween(min, max) {
-    return min + Math.random() * (max - min);
+  function setGain(value) {
+    if (gainNode) gainNode.gain.value = Math.max(0, Math.min(1, value));
   }
 
-  function seedDust() {
-    var dust = document.getElementById('dust');
-    if (!dust || reduceMotion.matches) return;
+  function cancelOutputFade() {
+    if (outputFrame) {
+      window.cancelAnimationFrame(outputFrame);
+      outputFrame = 0;
+    }
+  }
 
-    var count = Math.max(9, Math.min(20, Math.round(window.innerWidth / 78)));
-    var fragment = document.createDocumentFragment();
+  function fadeOutputTo(target, duration, done) {
+    cancelOutputFade();
 
-    for (var i = 0; i < count; i++) {
-      var mote = document.createElement('span');
-      mote.className = 'mote';
-      mote.style.left = randomBetween(2, 98).toFixed(2) + '%';
-      mote.style.top = randomBetween(10, 92).toFixed(2) + '%';
-      mote.style.setProperty('--size', randomBetween(1.1, 2.7).toFixed(2) + 'px');
-      mote.style.setProperty('--dur', randomBetween(22, 46).toFixed(1) + 's');
-      mote.style.setProperty('--delay', '-' + randomBetween(0, 46).toFixed(1) + 's');
-      mote.style.setProperty('--drift', randomBetween(-38, 38).toFixed(1) + 'px');
-      mote.style.setProperty('--a', randomBetween(0.14, 0.46).toFixed(2));
-      fragment.appendChild(mote);
+    if (!gainNode) {
+      if (done) done();
+      return;
     }
 
-    dust.appendChild(fragment);
+    const clamped = Math.max(0, Math.min(1, target));
+    if (duration <= 0) {
+      setGain(clamped);
+      if (done) done();
+      return;
+    }
+
+    const from = gainNode.gain.value;
+    const started = performance.now();
+
+    function tick(now) {
+      const progress = Math.min(1, (now - started) / duration);
+      const eased = progress * progress * (3 - 2 * progress);
+      setGain(from + (clamped - from) * eased);
+
+      if (progress < 1) {
+        outputFrame = window.requestAnimationFrame(tick);
+      } else {
+        outputFrame = 0;
+        if (done) done();
+      }
+    }
+
+    outputFrame = window.requestAnimationFrame(tick);
   }
 
   /* --- Послание ----------------------------------------------------------- */
 
-  function onSubmit(event) {
+  async function onSubmit(event) {
     event.preventDefault();
     if (sendLock) return;
 
-    // Боту — тихая видимость успеха, живому человеку — настоящая отправка.
+    // Боту — тихая видимость успеха, человеку — настоящая отправка.
     if (honeypot && honeypot.value) {
       clearSuccessState();
       finishSendSuccess(textarea ? textarea.value.trim() : '');
       return;
     }
 
-    var message = textarea ? textarea.value.trim() : '';
+    const message = textarea ? textarea.value.trim() : '';
     if (!message) {
       clearSuccessState();
-      setStatus('error', 'Сначала введите послание.');
+      setStatus('error', 'Введите послание.');
       if (textarea) textarea.focus({ preventScroll: true });
       return;
     }
 
+    sendLock = true;
     beginSend();
 
-    sendMessage(message).then(function () {
+    try {
+      await sendMessage(message);
       finishSendSuccess(message);
-    }, function (error) {
+    } catch (error) {
       finishSendFailure(message, error);
-    }).then(function () {
+    } finally {
       sendLock = false;
-    });
+    }
   }
 
   function sendMessage(message) {
-    // URL-encoded тело — как у обычной HTML-формы: без CORS-preflight и
-    // в том же формате, который FormSubmit рекомендует для AJAX.
-    var data = new URLSearchParams();
+    const data = new URLSearchParams();
     data.set('message', message);
     data.set('_subject', 'Послание из Глубин');
     data.set('_template', 'table');
     data.set('_captcha', 'false');
     data.set('_honey', '');
 
-    var controller = new AbortController();
-    var timeoutId = window.setTimeout(function () {
-      controller.abort();
-    }, SEND_TIMEOUT_MS);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
 
     return fetch(AJAX_ENDPOINT, {
       method: 'POST',
@@ -337,37 +409,36 @@
       },
       signal: controller.signal,
       keepalive: true
-    }).then(function (response) {
-      return response.text().then(function (text) {
-        var payload = null;
-        if (text) {
-          try { payload = JSON.parse(text); } catch (error) { payload = null; }
-        }
+    }).then(async (response) => {
+      const text = await response.text();
+      let payload = null;
+      if (text) {
+        try { payload = JSON.parse(text); } catch (error) { payload = null; }
+      }
 
-        if (!response.ok) {
-          throw new Error('FormSubmit ответил HTTP ' + response.status);
-        }
-        if (!payload) {
-          throw new Error('FormSubmit вернул неожиданный ответ');
-        }
+      if (!response.ok) throw new Error('FormSubmit HTTP ' + response.status);
+      if (!payload) throw new Error('FormSubmit вернул неожиданный ответ');
 
-        var accepted = payload.success === true ||
+      const accepted = payload.success === true ||
                        payload.success === 'true' ||
                        payload.success === 'success';
 
-        if (!accepted) {
-          var rejection = new Error(payload.message || 'FormSubmit отклонил послание');
-          if (/activation|activate|актив/i.test(rejection.message)) {
-            rejection.code = 'activation';
-          }
-          throw rejection;
+      if (!accepted) {
+        const rejection = new Error(payload.message || 'FormSubmit отклонил послание');
+        if (/activation|activate|актив/i.test(rejection.message)) {
+          rejection.code = 'activation';
         }
+        throw rejection;
+      }
 
-        return payload;
-      });
-    }).finally(function () {
+      return payload;
+    }).finally(() => {
       window.clearTimeout(timeoutId);
     });
+  }
+
+  function setSendLabel(label) {
+    if (sendButton) sendButton.setAttribute('aria-label', label);
   }
 
   function beginSend() {
@@ -381,15 +452,14 @@
     sendButton.classList.remove('is-sent');
     sendButton.disabled = true;
     sendButton.setAttribute('aria-busy', 'true');
+    setSendLabel('Отправляется');
 
-    sendLabel.textContent = 'Отправляю…';
-    setStatus('sending', 'Послание ищет дорогу…');
+    setStatus('sending', 'Отправка…');
 
-    // FormSubmit иногда отвечает долго. Пусть ожидание говорит само за себя.
-    slowTimer = window.setTimeout(function () {
+    slowTimer = window.setTimeout(() => {
       if (!sendLock) return;
       if (status && status.dataset.state === 'sending') {
-        setStatus('sending', 'Глубина думает дольше обычного…');
+        setStatus('sending', 'Ещё немного…');
       }
     }, SLOW_SEND_MS);
   }
@@ -398,23 +468,23 @@
     sendLock = false;
     clearTimeout(slowTimer);
     slowTimer = 0;
+
     sendButton.disabled = false;
     sendButton.removeAttribute('aria-busy');
     sendButton.classList.add('is-sent');
     form.classList.add('is-sent');
-    sendLabel.textContent = 'Услышано';
+    setSendLabel('Отправить послание');
 
-    setStatus('success', 'Послание ушло в глубины.');
+    setStatus('success', 'Отправлено.');
 
     if (textarea && textarea.value.trim() === message) {
       textarea.value = '';
     }
 
     clearTimeout(successTimer);
-    successTimer = window.setTimeout(function () {
+    successTimer = window.setTimeout(() => {
       sendButton.classList.remove('is-sent');
       form.classList.remove('is-sent');
-      if (!sendLock) sendLabel.textContent = 'Отправить';
     }, SUCCESS_HOLD_MS);
   }
 
@@ -422,32 +492,23 @@
     sendLock = false;
     clearTimeout(slowTimer);
     slowTimer = 0;
+
     sendButton.disabled = false;
     sendButton.removeAttribute('aria-busy');
     sendButton.classList.remove('is-sent');
     form.classList.remove('is-sent');
-    sendLabel.textContent = 'Отправить';
+    setSendLabel('Отправить послание');
 
-    var mailto = 'mailto:' + RECIPIENT +
+    const mailto = 'mailto:' + RECIPIENT +
       '?subject=' + encodeURIComponent('Послание из Глубин') +
       '&body=' + encodeURIComponent(message);
 
     if (error && error.code === 'activation') {
-      setStatusWithLink(
-        'error',
-        'Форма ещё не подтверждена. Владельцу отправлено письмо для активации.',
-        'Написать письмом',
-        mailto
-      );
+      setStatusWithLink('error', 'Форма не подтверждена. Проверьте почту.', 'Написать письмом', mailto);
     } else if (error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
-      setStatusWithLink(
-        'error',
-        'Глубина долго не отвечает. Попробуйте ещё раз или отправьте письмом.',
-        'Отправить письмом',
-        mailto
-      );
+      setStatusWithLink('error', 'Нет ответа.', 'Написать письмом', mailto);
     } else {
-      setStatusWithLink('error', 'Не удалось доставить послание.', 'Отправить письмом', mailto);
+      setStatusWithLink('error', 'Не отправлено.', 'Написать письмом', mailto);
     }
 
     console.warn('[Глубины] Послание не отправлено:', error);
@@ -458,7 +519,6 @@
     successTimer = 0;
     if (form) form.classList.remove('is-sent');
     if (sendButton) sendButton.classList.remove('is-sent');
-    if (sendLabel) sendLabel.textContent = 'Отправить';
   }
 
   function clearStatus() {
@@ -480,7 +540,7 @@
     status.dataset.state = state;
     status.append(document.createTextNode(text + ' '));
 
-    var link = document.createElement('a');
+    const link = document.createElement('a');
     link.href = href;
     link.textContent = linkText;
     status.append(link);

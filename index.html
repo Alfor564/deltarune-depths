@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Глубины — Поведайте свою великую мысль</title>
   <meta name="description" content="Тихий приют под тёмной водой. Оставьте послание — оно уйдёт тому, кто слушает.">
-  <meta name="theme-color" content="#02040d">
+  <meta name="theme-color" content="#000000">
   <meta name="color-scheme" content="dark">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://alfor564.github.io/deltarune-depths/">
@@ -18,7 +18,7 @@
   <meta property="og:image" content="https://alfor564.github.io/deltarune-depths/assets/og.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Тёмная водная гладь и заголовок «Поведайте свою великую мысль»">
+  <meta property="og:image:alt" content="Тёмная вода и заголовок «Поведайте свою великую мысль»">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Глубины">
   <meta name="twitter:description" content="Поведайте свою великую мысль. Какой же видос сделал Гусь?">
@@ -29,14 +29,13 @@
   <link rel="preload" href="assets/fonts/cormorant-600-italic-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/pixelify-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
+
   <noscript>
     <style>
       .gate { display: none !important; }
       body.is-locked { overflow: auto !important; }
       .stage { opacity: 1 !important; pointer-events: auto !important; }
-      .reveal, .brand { opacity: 1 !important; transform: none !important; }
-      .dock { display: none !important; }
-      .mote, .grain { display: none !important; }
+      .sound, .abyss { display: none !important; }
     </style>
   </noscript>
 </head>
@@ -59,51 +58,26 @@
     </symbol>
   </svg>
 
-  <!-- Чёрный экран-привратник. Звук и сайт проявляются только после нажатия. -->
-  <button class="gate" id="gate" type="button" aria-label="Войти в Глубины: включить музыку и открыть сайт">
-    <span class="gate__inner">
-      <span class="gate__soul" aria-hidden="true">
-        <span class="gate__orbit"></span>
-        <svg class="gate__heart" viewBox="0 0 11 10" shape-rendering="crispEdges"><use href="#pixel-heart"></use></svg>
-      </span>
-      <span class="gate__prompt">Нажмите, чтобы войти</span>
-      <span class="gate__hint">звук и глубина пробудятся вместе</span>
-    </span>
-  </button>
+  <!-- Пустой чёрный экран. Любой клик или Enter запускает сцену. -->
+  <button class="gate" id="gate" type="button" aria-label="Открыть сайт и включить музыку"></button>
 
-  <!-- Фон: CSS-версия видна сразу, WebGL-слой плавно проявляется поверх неё. -->
+  <!-- Фон: статичный постер виден сразу, видео проявляется, когда начинает играть. -->
   <div class="abyss-fallback" aria-hidden="true"></div>
-  <canvas class="abyss" id="abyss" aria-hidden="true"></canvas>
+  <video class="abyss" id="abyss" muted loop playsinline preload="auto" disablepictureinpicture aria-hidden="true">
+    <source src="assets/abyss-tall.mp4" type="video/mp4" media="(max-aspect-ratio: 4/5)">
+    <source src="assets/abyss-wide.mp4" type="video/mp4">
+  </video>
   <div class="veil" aria-hidden="true"></div>
-  <div class="grain" aria-hidden="true"></div>
-  <div class="dust" id="dust" aria-hidden="true"></div>
 
   <div class="stage" id="stage">
-
-    <div class="brand" aria-hidden="true">
-      <span class="brand__mark"></span>
-      <span class="brand__name">Глубины</span>
-    </div>
-
     <main class="ritual" aria-labelledby="title">
-      <svg class="sigil reveal" viewBox="0 0 100 100" aria-hidden="true" focusable="false" style="--reveal-delay:.18s">
-        <circle class="sigil__orbit" cx="50" cy="50" r="47"/>
-        <circle class="sigil__ring" cx="50" cy="50" r="36"/>
-        <path class="sigil__star" d="M50 8C52.3 31.6 68.4 47.7 92 50C68.4 52.3 52.3 68.4 50 92C47.7 68.4 31.6 52.3 8 50C31.6 47.7 47.7 31.6 50 8Z"/>
-        <path class="sigil__diamond" d="M50 31L69 50L50 69L31 50Z"/>
-        <circle class="sigil__core" cx="50" cy="50" r="2.2"/>
-      </svg>
-
-      <p class="eyebrow reveal" style="--reveal-delay:.26s">Глубины слушают</p>
-
-      <h1 class="title reveal" id="title" style="--reveal-delay:.36s">
+      <h1 class="title" id="title">
         <span class="title__line">Поведайте свою</span>
         <span class="title__line title__line--italic">великую мысль</span>
       </h1>
+      <p class="question">Какой же видос сделал Гусь?</p>
 
-      <p class="question reveal" style="--reveal-delay:.56s">Какой же видос сделал Гусь?</p>
-
-      <form class="message reveal" id="messageForm" action="https://formsubmit.co/p45max120w5@gmail.com" method="POST" aria-label="Послание в Глубины" novalidate style="--reveal-delay:.72s">
+      <form class="message" id="messageForm" action="https://formsubmit.co/p45max120w5@gmail.com" method="POST" aria-label="Послание" novalidate>
         <label class="sr-only" for="message">Ваше послание</label>
         <div class="message__field">
           <textarea id="message" name="message" rows="3" maxlength="1200" placeholder="Введите послание" autocomplete="off" autocapitalize="sentences" spellcheck="false" required></textarea>
@@ -115,35 +89,19 @@
         <input type="hidden" name="_template" value="table">
         <input type="hidden" name="_captcha" value="false">
 
-        <div class="message__actions">
-          <span class="message__hint" aria-hidden="true"><kbd>Ctrl</kbd> + <kbd>Enter</kbd></span>
-          <button class="send" id="sendButton" type="submit">
-            <svg class="send__heart" viewBox="0 0 11 10" shape-rendering="crispEdges" aria-hidden="true"><use href="#pixel-heart"></use></svg>
-            <span class="send__label">Отправить</span>
-          </button>
-        </div>
+        <button class="send" id="sendButton" type="submit" aria-label="Отправить послание" title="Отправить">
+          <svg class="send__heart" viewBox="0 0 11 10" shape-rendering="crispEdges" aria-hidden="true"><use href="#pixel-heart"></use></svg>
+        </button>
 
         <p class="status" id="status" role="status" aria-live="polite"></p>
       </form>
     </main>
 
-    <footer class="dock">
-      <p class="credit" aria-hidden="true"><span class="credit__note">♪</span> Another Him <span class="credit__sep">—</span> Toby Fox</p>
-      <button class="sound" id="soundButton" type="button" aria-pressed="true" aria-label="Выключить музыку — Another Him, Toby Fox" title="Another Him — Toby Fox">
-        <span class="sound__label">звук</span>
-        <span class="sound__bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-      </button>
-    </footer>
-
+    <button class="sound" id="soundButton" type="button" aria-pressed="false" aria-label="Включить музыку" title="Звук">
+      <span class="sound__bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    </button>
   </div>
 
-  <audio id="music" src="assets/another-him.mp3" loop preload="auto" aria-hidden="true"></audio>
-
-  <noscript>
-    <p class="noscript-note">Для звука и анимации включите JavaScript. Послание можно отправить и без него.</p>
-  </noscript>
-
-  <script src="abyss.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>
